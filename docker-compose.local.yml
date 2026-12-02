@@ -1,0 +1,51 @@
+services:
+  # ---------------------------------------------------
+  # Banco de Dados (PostgreSQL)
+  # ---------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: projeto-a3-postgres-local
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-projeto_a3}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-projeto_a3}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - rede-projeto-a3
+
+  # ---------------------------------------------------
+  # Back-end (Express API)
+  # ---------------------------------------------------
+  backend:
+    container_name: projeto-a3-backend-local
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - ./backend/.env
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./backend:/usr/src/app
+      - /usr/src/app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - rede-projeto-a3
+
+volumes:
+  postgres_data:
+
+networks:
+  rede-projeto-a3:
+    driver: bridge

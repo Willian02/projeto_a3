@@ -1,6 +1,6 @@
 import { RequestHandler } from "express";
 import { AppError } from "../utils/apperror";
-import { firebaseAuth } from "../config/firebase";
+import * as firebaseService from "../services/firebase.service";
 import * as userService from "../services/user.service";
 
 export const authMiddleware: RequestHandler = async (req, res, next) => {
@@ -15,25 +15,14 @@ export const authMiddleware: RequestHandler = async (req, res, next) => {
     }
 
     try {
-        const decodedToken = await firebaseAuth.verifyIdToken(token);
-
-        if (!decodedToken.email) {
-            return next(notAuthorizedError);
-        }
-
-        const name = decodedToken.name?.trim() || decodedToken.email.split('@')[0];
-
-        const user = await userService.findOrCreateFirebaseUser({
-            firebaseUid: decodedToken.uid,
-            email: decodedToken.email,
-            name,
-        });
+        const firebaseUser = await firebaseService.verifyToken(token);
+        const user = await userService.findOrCreateFirebaseUser(firebaseUser);
 
         if (!user) return next(notAuthorizedError);
 
         req.user = user;
         next();
-    } catch {
-        return next(notAuthorizedError);
+    } catch (error) {
+        return next(error instanceof AppError ? error : notAuthorizedError);
     }
 };

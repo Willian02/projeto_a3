@@ -1,7 +1,7 @@
 import { eq, isNull } from "drizzle-orm";
 import { db } from "../db/connection";
 import { NewUser, User, users } from "../db/schema";
-import { firebaseAuth } from "../config/firebase";
+import * as firebaseService from "./firebase.service";
 import { AppError } from "../utils/apperror";
 import { deleteAvatar } from "./file.service";
 
@@ -57,20 +57,17 @@ export const createUser = async (data: {
     password: string;
     isAdmin?: boolean;
 }) => {
-    // 1. Verificar se o e-mail já existe no banco
     const existingUser = await getUserByEmail(data.email);
     if (existingUser) {
         throw new AppError('Email já esta em uso', 400);
     }
 
-    // 2. Criar o usuário no Firebase Authentication
-    const firebaseUser = await firebaseAuth.createUser({
+    const firebaseUser = await firebaseService.createFirebaseUser({
         email: data.email,
         password: data.password,
-        displayName: data.name,
+        name: data.name,
     });
 
-    // 3. Salvar os dados do usuário no PostgreSQL vinculados ao firebaseUid
     try {
         const result = await db
             .insert(users)
@@ -82,13 +79,9 @@ export const createUser = async (data: {
             })
             .returning();
 
-        const user = result[0];
-
-        // 4. Devolver os dados formatados do usuário
-        return formatUser(user);
+        return formatUser(result[0]);
     } catch (error) {
-        // Reverte a criação no Firebase caso ocorra falha ao salvar no banco
-        await firebaseAuth.deleteUser(firebaseUser.uid);
+        await firebaseService.deleteFirebaseUser(firebaseUser.uid);
         throw error;
     }
 };
@@ -126,12 +119,11 @@ export const updateUser = async (
         if (emailInUse) throw new AppError('E-mail já em uso', 400);
     }
 
-    // Atualiza e-mail, senha ou nome no Firebase Authentication se forem enviados
     if (data.email || data.password || data.name) {
-        await firebaseAuth.updateUser(userToUpdate.firebaseUid, {
-            ...(data.email ? { email: data.email } : {}),
-            ...(data.password ? { password: data.password } : {}),
-            ...(data.name ? { displayName: data.name } : {}),
+        await firebaseService.updateFirebaseUser(userToUpdate.firebaseUid, {
+            email: data.email,
+            password: data.password,
+            name: data.name,
         });
     }
 
